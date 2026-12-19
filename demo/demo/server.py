@@ -1,5 +1,7 @@
 
 import asyncio
+from . import signals
+from functools import lru_cache
 import hashlib
 import os
 import re
@@ -143,11 +145,10 @@ def cosine_similarity(
 # Pipeline stage 1: Retrieve
 # ---------------------------------------------------------
 
+@signals.stage
 async def retrieve(question: str) -> list[dict[str, str]]:
     """Retrieve relevant customer-support documents."""
 
-    # TODO(attendee): Add an OpenTelemetry span around retrieval.
-    # TODO(attendee): Record retrieval duration and result count.
 
     if ACTIVE_CHAOS_PROFILE == "slow_rag":
         await asyncio.sleep(2.1)
@@ -183,6 +184,7 @@ async def retrieve(question: str) -> list[dict[str, str]]:
 # Pipeline stage 2: Construct prompt
 # ---------------------------------------------------------
 
+@signals.observe("construct_prompt")
 def construct_prompt(
     question: str,
     documents: list[dict[str, str]],
@@ -190,9 +192,8 @@ def construct_prompt(
 ) -> str:
     """Build the prompt using retrieved knowledge-base content."""
 
-    # TODO(attendee): Add a span around prompt construction.
-    # TODO(attendee): Capture prompt version and prompt length.
 
+    signals.spans.add(1)
     context = "\n".join(
         f"{document['title']}: {document['content']}"
         for document in documents
@@ -221,6 +222,7 @@ def construct_prompt(
 # Pipeline stage 3: Infer
 # ---------------------------------------------------------
 
+@signals.stage
 async def infer(
     prompt: str,
     prompt_version: str = "v1",
@@ -293,7 +295,7 @@ async def infer(
             result = response.json()
 
         answer = result.get("response", "")
-        token_count = result.get("eval_count", 0)
+        token_count = result.get("eval_count", 0) + result.get("prompt_eval_count",0)
 
     elif LLM_MODE == "openai":
         api_key = os.getenv("OPENAI_API_KEY")
@@ -330,6 +332,7 @@ async def infer(
     return {
         "answer": answer,
         "tokens": token_count,
+        **({"output_tokens": result.get("eval_count",0) if LLM_MODE=="ollama" else result.get("usage",{}).get("completion_tokens",0)} if LLM_MODE!="mock" else {}),
         "ttft_ms": (
             simulated_ttft_ms
             if LLM_MODE == "mock"
@@ -343,6 +346,7 @@ async def infer(
 # Pipeline stage 4: Execute MCP tool
 # ---------------------------------------------------------
 
+@signals.stage
 async def execute_mcp_tool(
     tool_name: str,
     payload: dict[str, Any],
@@ -350,8 +354,6 @@ async def execute_mcp_tool(
 ) -> dict[str, Any]:
     """Call the local MCP-style HTTP tool router."""
 
-    # TODO(attendee): Propagate traceparent across this HTTP boundary.
-    # TODO(attendee): Add a span for the outbound MCP tool call.
 
     allowed_tools = {
         "lookup_policy",
@@ -365,7 +367,7 @@ async def execute_mcp_tool(
     url = f"{MCP_BASE_URL}/mcp/tools/{tool_name}"
 
     async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.post(url, json=payload)
+        response = await client.post(url, json=payload, headers=signals.headers())
 
     if response.is_error:
         raise HTTPException(
@@ -380,13 +382,20 @@ async def execute_mcp_tool(
 # FastAPI application
 # ---------------------------------------------------------
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
+@lru_cache
+def initialize():
     # Minimal tracing setup for the /ask example.
     configure(
         service_name="customer-support-demo",
         otlp_endpoint=OTLP_ENDPOINT,
     )
+    signals.setup(OTLP_ENDPOINT)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if os.getenv("SUPPORT_EXPORT","1") == "1":
+        initialize()
     yield
 
 
@@ -397,6 +406,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.middleware("http")(signals.audit)
 app.include_router(mcp_router)
 
 
@@ -430,9 +440,10 @@ async def ask(request: AskRequest):
     )
 
     # This is intentionally the only endpoint with a starter span.
-    with tracer.start_as_current_span("customer_support.ask") as span:
+    with signals.observe("customer_support.ask") as span:
+        signals.spans.add(1)
         span.set_attribute("http.route", "/ask")
-        span.set_attribute("prompt.version", effective_prompt_version)
+        span.set_attribute("prompt.version", effective_prompt_version if effective_prompt_version in ("v1","v2") else "other")
 
         documents = await retrieve(request.question)
 
@@ -452,6 +463,7 @@ async def ask(request: AskRequest):
                 "Your request has been processed. Please contact support."
             )
 
+        signals.quality(result["answer"])
         return {
             **result,
             "retrieved_documents": len(documents),
@@ -473,7 +485,6 @@ async def rag(request: AskRequest):
         else request.prompt_version
     )
 
-    # TODO(attendee): Instrument retrieval and prompt construction.
     documents = await retrieve(request.question)
 
     prompt = construct_prompt(
@@ -492,6 +503,7 @@ async def rag(request: AskRequest):
     if ACTIVE_CHAOS_PROFILE == "silent_bad":
         result["answer"] = ""
 
+    signals.quality(result["answer"])
     return {
         **result,
         "sources": [document["id"] for document in documents],
@@ -514,7 +526,6 @@ async def agent(
         else request.prompt_version
     )
 
-    # TODO(attendee): Instrument the agent pipeline.
     documents = await retrieve(request.question)
 
     prompt = construct_prompt(
@@ -562,6 +573,7 @@ async def agent(
     if ACTIVE_CHAOS_PROFILE == "silent_bad":
         result["answer"] = ""
 
+    signals.quality(result["answer"])
     return {
         **result,
         "tool_name": tool_name,

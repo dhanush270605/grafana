@@ -1,0 +1,337 @@
+apiVersion: 1
+groups:
+- orgId: 1
+  name: Customer support
+  folder: Support AI
+  interval: 15s
+  rules:
+  - uid: support-silent
+    title: Support AI / silent
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        expr: (sum(increase(support_requests_total{outcome=~"empty|ungrounded"}[2m])))
+          or vector(0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        type: threshold
+        expression: A
+        datasource:
+          type: __expr__
+          uid: __expr__
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    labels:
+      service: customer-support-demo
+      severity: warning
+    annotations:
+      summary: Repeated silent symptoms in two minutes
+      Support events: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22loki%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22loki%22%2C%20%22uid%22%3A%20%22loki%22%7D%2C%20%22expr%22%3A%20%22%7Bservice_name%3D%5C%22customer-support-demo%5C%22%7D%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+      Trace waterfall lookup: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22tempo%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22tempo%22%2C%20%22uid%22%3A%20%22tempo%22%7D%2C%20%22query%22%3A%20%22%7B%20resource.service.name%20%3D%20%5C%22customer-support-demo%5C%22%20%7D%22%2C%20%22queryType%22%3A%20%22traceql%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+    for: 15s
+  - uid: support-retry
+    title: Support AI / retry
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        expr: (sum(increase(support_requests_total{outcome="retry"}[2m]))) or vector(0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        type: threshold
+        expression: A
+        datasource:
+          type: __expr__
+          uid: __expr__
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    labels:
+      service: customer-support-demo
+      severity: warning
+    annotations:
+      summary: Repeated retry symptoms in two minutes
+      Support events: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22loki%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22loki%22%2C%20%22uid%22%3A%20%22loki%22%7D%2C%20%22expr%22%3A%20%22%7Bservice_name%3D%5C%22customer-support-demo%5C%22%7D%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+      Trace waterfall lookup: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22tempo%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22tempo%22%2C%20%22uid%22%3A%20%22tempo%22%7D%2C%20%22query%22%3A%20%22%7B%20resource.service.name%20%3D%20%5C%22customer-support-demo%5C%22%20%7D%22%2C%20%22queryType%22%3A%20%22traceql%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+    for: 15s
+  - uid: support-drift
+    title: Support AI / drift
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        expr: (sum(increase(support_requests_total{prompt_version="v2",outcome="ungrounded"}[2m]))
+          and (sum(increase(support_cost_total{currency="USD",prompt_version="v2"}[2m]))
+          > 0.00005)) or vector(0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        type: threshold
+        expression: A
+        datasource:
+          type: __expr__
+          uid: __expr__
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    labels:
+      service: customer-support-demo
+      severity: warning
+    annotations:
+      summary: Repeated drift symptoms in two minutes
+      Support events: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22loki%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22loki%22%2C%20%22uid%22%3A%20%22loki%22%7D%2C%20%22expr%22%3A%20%22%7Bservice_name%3D%5C%22customer-support-demo%5C%22%7D%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+      Trace waterfall lookup: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22tempo%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22tempo%22%2C%20%22uid%22%3A%20%22tempo%22%7D%2C%20%22query%22%3A%20%22%7B%20resource.service.name%20%3D%20%5C%22customer-support-demo%5C%22%20%7D%22%2C%20%22queryType%22%3A%20%22traceql%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+    for: 15s
+  - uid: support-retrieval
+    title: Support AI / retrieval
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        expr: (sum(increase(support_requests_total{outcome="retrieval"}[2m]))) or
+          vector(0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        type: threshold
+        expression: A
+        datasource:
+          type: __expr__
+          uid: __expr__
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    labels:
+      service: customer-support-demo
+      severity: warning
+    annotations:
+      summary: Repeated retrieval symptoms in two minutes
+      Support events: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22loki%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22loki%22%2C%20%22uid%22%3A%20%22loki%22%7D%2C%20%22expr%22%3A%20%22%7Bservice_name%3D%5C%22customer-support-demo%5C%22%7D%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+      Trace waterfall lookup: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22tempo%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22tempo%22%2C%20%22uid%22%3A%20%22tempo%22%7D%2C%20%22query%22%3A%20%22%7B%20resource.service.name%20%3D%20%5C%22customer-support-demo%5C%22%20%7D%22%2C%20%22queryType%22%3A%20%22traceql%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+    for: 15s
+  - uid: support-limits
+    title: Support AI / limits
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        expr: (sum(increase(support_requests_total{outcome=~"limited|error"}[2m])))
+          or vector(0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        type: threshold
+        expression: A
+        datasource:
+          type: __expr__
+          uid: __expr__
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    labels:
+      service: customer-support-demo
+      severity: warning
+    annotations:
+      summary: Repeated limits symptoms in two minutes
+      Support events: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22loki%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22loki%22%2C%20%22uid%22%3A%20%22loki%22%7D%2C%20%22expr%22%3A%20%22%7Bservice_name%3D%5C%22customer-support-demo%5C%22%7D%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+      Trace waterfall lookup: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22tempo%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22tempo%22%2C%20%22uid%22%3A%20%22tempo%22%7D%2C%20%22query%22%3A%20%22%7B%20resource.service.name%20%3D%20%5C%22customer-support-demo%5C%22%20%7D%22%2C%20%22queryType%22%3A%20%22traceql%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+    for: 15s
+  - uid: support-slow
+    title: Support AI / slow
+    condition: B
+    data:
+    - refId: A
+      datasourceUid: prometheus
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: A
+        intervalMs: 1000
+        maxDataPoints: 43200
+        expr: (sum(increase(support_duration_seconds_count[2m])) - sum(increase(support_duration_seconds_bucket{le="1"}[2m])))
+          or vector(0)
+        instant: true
+        range: false
+    - refId: B
+      datasourceUid: __expr__
+      relativeTimeRange:
+        from: 180
+        to: 0
+      model:
+        refId: B
+        intervalMs: 1000
+        maxDataPoints: 43200
+        type: threshold
+        expression: A
+        datasource:
+          type: __expr__
+          uid: __expr__
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 2
+          operator:
+            type: and
+          query:
+            params:
+            - B
+          reducer:
+            type: last
+            params: []
+          type: query
+    noDataState: OK
+    execErrState: Error
+    labels:
+      service: customer-support-demo
+      severity: warning
+    annotations:
+      summary: Repeated slow symptoms in two minutes
+      Support events: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22loki%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22loki%22%2C%20%22uid%22%3A%20%22loki%22%7D%2C%20%22expr%22%3A%20%22%7Bservice_name%3D%5C%22customer-support-demo%5C%22%7D%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+      Trace waterfall lookup: http://localhost:3000/explore?left=%7B%22datasource%22%3A%20%22tempo%22%2C%20%22queries%22%3A%20%5B%7B%22refId%22%3A%20%22A%22%2C%20%22datasource%22%3A%20%7B%22type%22%3A%20%22tempo%22%2C%20%22uid%22%3A%20%22tempo%22%7D%2C%20%22query%22%3A%20%22%7B%20resource.service.name%20%3D%20%5C%22customer-support-demo%5C%22%20%7D%22%2C%20%22queryType%22%3A%20%22traceql%22%7D%5D%2C%20%22range%22%3A%20%7B%22from%22%3A%20%22now-15m%22%2C%20%22to%22%3A%20%22now%22%7D%7D
+    for: 15s

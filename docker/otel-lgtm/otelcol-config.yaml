@@ -25,13 +25,14 @@ extensions:
 processors:
   batch:
 
-  # ATTENDEE TODO:
-  # Add a tail_sampling processor here.
-  # Experiment with sampling policies to retain important traces.
-
-  # ATTENDEE TODO:
-  # Add PII redaction processors here.
-  # Protect sensitive information in trace and log attributes.
+  tail_sampling:
+    decision_wait: 8s
+    num_traces: 10000
+    policies:
+      - {name: failure, type: status_code, status_code: {status_codes: [ERROR]}}
+      - {name: slow, type: latency, latency: {threshold_ms: 1500}}
+      - {name: quality_or_cost, type: boolean_attribute, boolean_attribute: {key: retain, value: true}}
+      - {name: baseline, type: probabilistic, probabilistic: {sampling_percentage: 10}}
 
 exporters:
   otlp_http/metrics:
@@ -66,12 +67,9 @@ exporters:
 service:
   extensions: [health_check]
   pipelines:
-    # ATTENDEE TODO:
-    # Experiment with tail-based sampling by adding your
-    # tail_sampling processor before batch.
     traces:
       receivers: [otlp]
-      processors: [batch]
+      processors: [tail_sampling, batch]
       exporters: [otlp_http/traces]
 
     metrics:
@@ -79,9 +77,6 @@ service:
       processors: [batch]
       exporters: [otlp_http/metrics]
 
-    # ATTENDEE TODO:
-    # Add a PII redaction processor before batch.
-    # Consider sensitive fields such as email, phone and PAN.
     logs:
       receivers: [otlp]
       processors: [batch]
